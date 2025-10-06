@@ -14,6 +14,16 @@ class OSCManager:
             5: "Scene E"
         }
         
+        # Video control paths
+        self.video_paths = {
+            'play': '/video/play',
+            'pause': '/video/pause',
+            'stop': '/video/stop',
+            'next': '/video/next',
+            'load': '/video/load',
+            'status': '/video/status'
+        }
+        
         # Delay presets
         self.delay_presets = {
             0: 0,     # No delay
@@ -57,11 +67,50 @@ class OSCManager:
             print(f"Invalid delay preset: {preset_id}. Must be 0-6")
             return False
     
+    def get_video_path(self, action):
+        """Get video control OSC path"""
+        return self.video_paths.get(action, f'/video/{action}')
+    
+    def handle_video_osc_command(self, button_controller, action, value=None):
+        """Handle video OSC commands"""
+        if not hasattr(button_controller, 'video_available') or not button_controller.video_available:
+            print(f"🚫 Video OSC command '{action}' ignored - video system not available")
+            return False
+        
+        print(f"🎬 Video OSC command: {action} = {value}")
+        
+        if action == 'play':
+            return button_controller.play_video()
+        elif action == 'pause':
+            return button_controller.pause_video()
+        elif action == 'stop':
+            return button_controller.stop_video()
+        elif action == 'next':
+            return button_controller.next_video()
+        elif action == 'load' and value is not None:
+            # Load video by index
+            try:
+                index = int(value)
+                return button_controller.load_video(video_index=index)
+            except (ValueError, TypeError):
+                print(f"🚫 Invalid video index: {value}")
+                return False
+        elif action == 'mode' and value is not None:
+            # Switch button mode
+            mode = str(value).lower()
+            if mode in ['video', 'osc']:
+                button_controller.set_button_mode(mode)
+                return True
+        else:
+            print(f"🚫 Unknown video OSC command: {action}")
+            return False
+    
     def get_status(self):
         """Get current status"""
         return {
             'scene': self.get_button_path(),
             'delay': self.current_delay,
             'osc_off_delay': self.current_osc_off_delay,
-            'scene_id': self.current_path
+            'scene_id': self.current_path,
+            'video_paths': self.video_paths
         }

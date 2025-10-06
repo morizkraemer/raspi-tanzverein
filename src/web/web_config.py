@@ -8,31 +8,37 @@ from flask import Flask, render_template, request, jsonify, redirect, url_for
 import threading
 import time
 
-def create_app(button_controller, osc_manager, osc_client):
+def create_app(button_controller, osc_manager, osc_client, video_controller=None):
     """Create Flask app with initialized components"""
     app = Flask(__name__)
 
     @app.route('/')
     def index():
         """Main configuration page"""
+        video_status = button_controller.get_video_status() if button_controller else {'available': False}
         return render_template('index.html', 
                              current_path=osc_manager.get_button_path(),
                              current_delay=osc_manager.current_delay,
                              current_osc_off_delay=osc_manager.current_osc_off_delay,
                              button_enabled=button_controller.button_enabled,
+                             button_mode=button_controller.button_mode,
                              available_paths=osc_manager.button_paths,
-                             available_delays=osc_manager.delay_presets)
+                             available_delays=osc_manager.delay_presets,
+                             video_status=video_status)
 
     @app.route('/api/status')
     def api_status():
         """Get current system status"""
+        video_status = button_controller.get_video_status() if button_controller else {'available': False}
         return jsonify({
             "button_enabled": button_controller.button_enabled,
+            "button_mode": button_controller.button_mode,
             "current_scene": osc_manager.get_button_path(),
             "current_delay": osc_manager.current_delay,
             "current_osc_off_delay": osc_manager.current_osc_off_delay,
             "available_scenes": osc_manager.button_paths,
-            "available_delays": osc_manager.delay_presets
+            "available_delays": osc_manager.delay_presets,
+            "video_status": video_status
         })
 
     @app.route('/api/button', methods=['POST'])
@@ -112,6 +118,61 @@ def create_app(button_controller, osc_manager, osc_client):
             return jsonify({"error": "Invalid action"}), 400
         
         return jsonify({"success": True})
+
+    @app.route('/api/video/mode', methods=['POST'])
+    def api_video_mode():
+        """Set button mode"""
+        data = request.get_json()
+        mode = data.get('mode')
+        
+        if mode not in ['osc', 'video']:
+            return jsonify({"error": "Invalid mode. Use 'osc' or 'video'"}), 400
+        
+        button_controller.set_button_mode(mode)
+        
+        return jsonify({
+            "success": True,
+            "mode": button_controller.button_mode
+        })
+
+    @app.route('/api/video/control', methods=['POST'])
+    def api_video_control():
+        """Control video playback"""
+        data = request.get_json()
+        action = data.get('action')
+        
+        if not video_controller or not video_controller.video_available:
+            return jsonify({"error": "Video system not available"}), 400
+        
+        result = False
+        if action == 'play':
+            result = button_controller.play_video()
+        elif action == 'pause':
+            result = button_controller.pause_video()
+        elif action == 'stop':
+            result = button_controller.stop_video()
+        elif action == 'next':
+            result = button_controller.next_video()
+        elif action == 'load':
+            video_index = data.get('video_index')
+            if video_index is not None:
+                result = button_controller.load_video(video_index=video_index)
+            else:
+                result = button_controller.load_video()
+        else:
+            return jsonify({"error": "Invalid action"}), 400
+        
+        return jsonify({
+            "success": result,
+            "video_status": button_controller.get_video_status()
+        })
+
+    @app.route('/api/video/status')
+    def api_video_status():
+        """Get video status"""
+        return jsonify({
+            "video_status": button_controller.get_video_status() if button_controller else {'available': False}
+        })
 
     return app
 

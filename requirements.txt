@@ -1,2 +1,4 @@
 python-osc>=1.7.4
 flask>=2.0.0
+pygame>=2.0.0
+pyvidplayer2>=0.9.28

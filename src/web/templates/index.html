@@ -312,7 +312,68 @@
                     </label>
                     <span id="buttonStatus" class="button-status {{ 'disabled' if not button_enabled else '' }}">{{ 'ENABLED' if button_enabled else 'DISABLED' }}</span>
                 </div>
+                <div class="control-group">
+                    <label>Mode:</label>
+                    <div class="custom-dropdown" id="modeDropdown">
+                        <div class="dropdown-selected" onclick="toggleDropdown('modeDropdown')">
+                            <span id="modeSelected">{{ button_mode.upper() }}</span>
+                            <span class="dropdown-arrow">▼</span>
+                        </div>
+                        <div class="dropdown-options" id="modeOptions">
+                            <div class="dropdown-option" data-value="osc" onclick="selectMode('osc', 'OSC')">OSC</div>
+                            <div class="dropdown-option" data-value="video" onclick="selectMode('video', 'VIDEO')">VIDEO</div>
+                        </div>
+                    </div>
+                </div>
             </div>
+            
+            <!-- Video Control -->
+            {% if video_status.available %}
+            <div class="section" id="videoSection" style="{{ 'display: block;' if button_mode == 'video' else 'display: none;' }}">
+                <h2>🎥 Video Player</h2>
+                <div class="control-group">
+                    <label>Status:</label>
+                    <span id="videoStatus" class="button-status">{{ video_status.state.upper() }}</span>
+                </div>
+                {% if video_status.video_count > 0 %}
+                <div class="control-group">
+                    <label>Current Video:</label>
+                    <span id="currentVideo">{{ video_status.current_video or 'None loaded' }}</span>
+                </div>
+                <div class="control-group">
+                    <label>Select Video:</label>
+                    <div class="custom-dropdown" id="videoDropdown">
+                        <div class="dropdown-selected" onclick="toggleDropdown('videoDropdown')">
+                            <span id="videoSelected">{{ video_status.current_video or 'Select video...' }}</span>
+                            <span class="dropdown-arrow">▼</span>
+                        </div>
+                        <div class="dropdown-options" id="videoOptions">
+                            {% for video_file in video_status.video_files %}
+                            <div class="dropdown-option" data-value="{{ loop.index0 }}" onclick="selectVideo({{ loop.index0 }}, '{{ video_file }}')">
+                                {{ video_file }}
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+                <div class="control-group">
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button onclick="videoControl('play')" style="flex: 1; min-width: 100px;">▶️ Play</button>
+                        <button onclick="videoControl('pause')" style="flex: 1; min-width: 100px;">⏸️ Pause</button>
+                        <button onclick="videoControl('stop')" style="flex: 1; min-width: 100px;">⏹️ Stop</button>
+                        <button onclick="videoControl('next')" style="flex: 1; min-width: 100px;">⏭️ Next</button>
+                    </div>
+                </div>
+                {% else %}
+                <div class="control-group">
+                    <p style="color: #666; text-align: center; margin: 20px 0;">
+                        📂 No video files found in the videos/ folder.<br>
+                        Add some .mp4, .avi, .mov, or other video files to get started!
+                    </p>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
             
             <!-- QLC Scene Selection -->
             <div class="section">
@@ -435,6 +496,99 @@
             .catch(error => {
                 showStatus('Error: ' + error, 'error');
             });
+        }
+        
+        function selectMode(mode, modeName) {
+            document.getElementById('modeSelected').textContent = modeName;
+            document.getElementById('modeOptions').classList.remove('show');
+            document.querySelector('#modeDropdown .dropdown-selected').classList.remove('active');
+            
+            // Show/hide video section
+            const videoSection = document.getElementById('videoSection');
+            if (videoSection) {
+                videoSection.style.display = mode === 'video' ? 'block' : 'none';
+            }
+            
+            fetch('/api/video/mode', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({mode: mode})
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showStatus('Mode: ' + data.mode.toUpperCase(), 'success');
+                } else {
+                    showStatus('Error: ' + data.error, 'error');
+                }
+            })
+            .catch(error => {
+                showStatus('Error: ' + error, 'error');
+            });
+        }
+        
+        function selectVideo(videoIndex, videoName) {
+            document.getElementById('videoSelected').textContent = videoName;
+            document.getElementById('videoOptions').classList.remove('show');
+            document.querySelector('#videoDropdown .dropdown-selected').classList.remove('active');
+            
+            fetch('/api/video/control', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({action: 'load', video_index: videoIndex})
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    updateVideoStatus(data.video_status);
+                    showStatus('Loaded: ' + videoName, 'success');
+                } else {
+                    showStatus('Error: ' + data.error, 'error');
+                }
+            })
+            .catch(error => {
+                showStatus('Error: ' + error, 'error');
+            });
+        }
+        
+        function videoControl(action) {
+            fetch('/api/video/control', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({action: action})
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    updateVideoStatus(data.video_status);
+                    showStatus('Video: ' + action.toUpperCase(), 'success');
+                } else {
+                    showStatus('Error: ' + data.error, 'error');
+                }
+            })
+            .catch(error => {
+                showStatus('Error: ' + error, 'error');
+            });
+        }
+        
+        function updateVideoStatus(videoStatus) {
+            const statusElement = document.getElementById('videoStatus');
+            const currentVideoElement = document.getElementById('currentVideo');
+            
+            if (statusElement) {
+                statusElement.textContent = videoStatus.state.toUpperCase();
+                statusElement.className = 'button-status ' + (videoStatus.state === 'stopped' ? 'disabled' : '');
+            }
+            
+            if (currentVideoElement) {
+                currentVideoElement.textContent = videoStatus.current_video || 'None loaded';
+            }
         }
         
         // Block timer toggle functionality
